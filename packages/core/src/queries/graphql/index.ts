@@ -3,7 +3,7 @@ import { request, Variables } from "graphql-request";
 import { ChainId } from "../../types";
 
 export const testnetGraphQLEndpoint =
-  "https://dev-marketplace-graphql.skymavis.one/graphql";
+  "https://api-gateway.skymavis.com/graphql/mavis-marketplace-testnet";
 export const mainnetGraphQLEndpoint =
   "https://marketplace-graphql.skymavis.com/graphql";
 export const mainnetGraphQLAPIGatewayEndpoint =

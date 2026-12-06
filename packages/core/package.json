@@ -1,6 +1,6 @@
 {
   "name": "@maxion-platform/ronin-market-sdk",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Ronin Market SDK",
   "main": "dist/cjs/index.js",
   "module": "dist/mjs/index.js",
