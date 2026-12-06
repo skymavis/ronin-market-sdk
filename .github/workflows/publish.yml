@@ -1,13 +1,23 @@
 name: Publish package
+# Merging a version bump in packages/core/package.json into main publishes it to npm and tags the release.
+# A version already on npm is skipped, so re-running this workflow is safe.
 on:
-  release:
-    types: [created]
+  push:
+    branches: [main]
+    paths:
+      - packages/core/**
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
   publish:
-    if: startsWith(github.event.release.tag_name, 'ronin-market-sdk/')
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -17,18 +27,51 @@ jobs:
           node-version: 18
           registry-url: https://registry.npmjs.org/
 
+      - name: Read version
+        id: version
+        run: |
+          name=$(node -p "require('./packages/core/package.json').name")
+          version=$(node -p "require('./packages/core/package.json').version")
+          # Fails the job on a registry error instead of reading it as "not published yet".
+          published=$(npm view "$name" versions --json)
+          if echo "$published" | jq -e --arg v "$version" 'if type == "array" then any(.[]; . == $v) else . == $v end' > /dev/null; then
+            on_npm=true
+          else
+            on_npm=false
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "on_npm=$on_npm" >> "$GITHUB_OUTPUT"
+          echo "$name@$version on npm: $on_npm"
+
       - name: Setup npmrc
+        if: steps.version.outputs.on_npm == 'false'
         run: |
           echo "@maxion-platform:registry=https://registry.npmjs.org/" >> .npmrc
           echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_PUBLISH_TOKEN }}" >> .npmrc
 
       - name: Install dependencies
+        if: steps.version.outputs.on_npm == 'false'
         run: cd packages/core && yarn install --immutable
 
       - name: Build
+        if: steps.version.outputs.on_npm == 'false'
         run: cd packages/core && yarn build
 
-      - name: Publish @maxion-platform/ronin-market-sdk
+      - name: Publish ${{ steps.version.outputs.name }}
+        if: steps.version.outputs.on_npm == 'false'
         run: cd packages/core && npm publish --access=public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
+
+      # Separate from the publish check, so a run that published but failed here can be re-run.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ronin-market-sdk/v${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "ronin-market-sdk v${{ steps.version.outputs.version }}" --generate-notes
+          fi
